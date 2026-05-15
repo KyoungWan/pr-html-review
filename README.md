@@ -26,22 +26,75 @@ open templates/example-commits.html
 
 ## 설치
 
-### Global skill (모든 프로젝트에서 사용)
+Claude Code는 `~/.claude/skills/<skill-name>/SKILL.md` 경로의 skill을 자동으로 인식합니다. 이 repo를 그 위치에 두기만 하면 됩니다.
+
+### 방법 1 — 한 줄로 끝내기 (Recommended)
+
+`~/.claude/skills/` 디렉토리에 바로 clone합니다:
 
 ```bash
-git clone https://github.com/KyoungWan/pr-html-review.git
 mkdir -p ~/.claude/skills
-cp -r pr-html-review ~/.claude/skills/
+git clone https://github.com/KyoungWan/pr-html-review.git ~/.claude/skills/pr-html-review
 ```
 
-### Project-scoped skill (해당 프로젝트에서만)
+> 💡 **디렉토리 이름이 중요합니다.** Skill `name` (frontmatter)과 디렉토리 이름이 일치해야 하므로 끝의 `pr-html-review` 부분을 바꾸지 마세요.
+
+### 방법 2 — Symlink (업데이트 받기 쉬움)
+
+별도 위치에 clone해두고 symlink만 거는 방식. `git pull`만 하면 skill도 같이 업데이트됩니다.
+
+```bash
+# 1. 원하는 위치에 clone
+git clone https://github.com/KyoungWan/pr-html-review.git ~/code/pr-html-review
+
+# 2. ~/.claude/skills/ 에 symlink
+mkdir -p ~/.claude/skills
+ln -s ~/code/pr-html-review ~/.claude/skills/pr-html-review
+
+# 나중에 업데이트
+cd ~/code/pr-html-review && git pull
+```
+
+### 방법 3 — 특정 프로젝트에서만 사용
+
+해당 프로젝트의 `.claude/skills/` 에 설치하면 그 프로젝트에서만 활성화됩니다.
 
 ```bash
 mkdir -p .claude/skills
-cp -r pr-html-review .claude/skills/
+git clone https://github.com/KyoungWan/pr-html-review.git .claude/skills/pr-html-review
 ```
 
-설치 후 Claude Code를 재시작하면 skill이 인식됩니다.
+### 설치 확인
+
+1. **Claude Code를 재시작**합니다 (이미 실행 중이었다면).
+2. 새 세션에서 다음과 같이 입력해 인식 여부를 확인:
+
+   ```
+   pr-html-review skill이 보이니?
+   ```
+
+   또는 직접 호출:
+
+   ```
+   /pr-html-review #16519
+   ```
+
+3. 인식되지 않으면 디렉토리 경로와 이름을 확인하세요:
+
+   ```bash
+   ls ~/.claude/skills/pr-html-review/SKILL.md
+   # → 이 파일이 보이면 OK
+   ```
+
+### 업데이트 / 제거
+
+```bash
+# 업데이트 (방법 1, 2 공통)
+cd ~/.claude/skills/pr-html-review && git pull
+
+# 제거
+rm -rf ~/.claude/skills/pr-html-review
+```
 
 ## 사용 방법
 
