@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>PR #16519 — Astro 외부 이미지 redirect 지원</title>
+<link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2128;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --del-bg: #67060c33;
+    --del-bar: #f85149;
+    --add-bg: #04361433;
+    --add-bar: #3fb950;
+    --tag-before: #f85149;
+    --tag-after: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 24px 16px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .sidebar h1 {
+    font-size: 14px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 0 0 16px 0;
+  }
+  .sidebar a {
+    display: block;
+    color: var(--text);
+    text-decoration: none;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 2px;
+    transition: background 0.15s;
+  }
+  .sidebar a:hover { background: var(--panel-2); }
+  .sidebar a.section-label {
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    margin-top: 16px;
+    padding-bottom: 4px;
+    pointer-events: none;
+  }
+  .main {
+    flex: 1;
+    padding: 32px 40px 80px 40px;
+    min-width: 0;
+  }
+  header.page-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+  }
+  header.page-header h1 {
+    margin: 0 0 8px 0;
+    font-size: 26px;
+  }
+  header.page-header .subtitle {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  header.page-header .stats {
+    display: flex;
+    gap: 24px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .stat .num { font-size: 18px; font-weight: 600; }
+  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat .num.add { color: var(--add-bar); }
+  .stat .num.del { color: var(--del-bar); }
+
+  section.diff-section {
+    margin-bottom: 56px;
+    scroll-margin-top: 24px;
+  }
+  section.diff-section h2 {
+    font-size: 20px;
+    margin: 0 0 4px 0;
+  }
+  section.diff-section .path {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+  section.diff-section .desc {
+    color: var(--muted);
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .pane {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--panel);
+  }
+  .pane-header {
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pane-header.before { background: var(--del-bg); }
+  .pane-header.after  { background: var(--add-bg); }
+  .pane-header .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+  }
+  .pane-header.before .dot { background: var(--tag-before); }
+  .pane-header.after  .dot { background: var(--tag-after); }
+  pre[class*="language-"] {
+    margin: 0 !important;
+    border-radius: 0 !important;
+    background: var(--panel) !important;
+    font-size: 12.5px !important;
+    padding: 14px 16px !important;
+    overflow-x: auto;
+  }
+  code[class*="language-"] {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  }
+  .note {
+    background: #1f6feb1a;
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-top: 16px;
+    font-size: 13px;
+    color: #c9d1d9;
+  }
+  .note strong { color: var(--accent); }
+
+  /* Architecture diagram */
+  .arch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .arch .pane pre {
+    padding: 18px 20px !important;
+    line-height: 1.65;
+    white-space: pre;
+    font-family: ui-monospace, monospace;
+    font-size: 12.5px;
+    color: var(--text);
+  }
+  .badge {
+    display: inline-block;
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-family: ui-monospace, monospace;
+    margin-right: 4px;
+  }
+  .badge.removed { color: var(--tag-before); border-color: var(--tag-before); }
+  .badge.added   { color: var(--tag-after); border-color: var(--tag-after); }
+
+  @media (max-width: 1100px) {
+    .split, .arch { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .main { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h1>PR #16519 — Section View</h1>
+    <a class="section-label">Overview</a>
+    <a href="#arch">Architectural Shift</a>
+    <a class="section-label">Core utility</a>
+    <a href="#fetch-with-redirects">1. fetchWithRedirects()</a>
+    <a class="section-label">Build pipeline</a>
+    <a href="#build-remote">2. loadRemoteImage — build</a>
+    <a href="#remote-probe">3. inferRemoteSize — probe</a>
+    <a class="section-label">Dev endpoint</a>
+    <a href="#endpoint-shared">4. endpoint/shared.ts</a>
+    <a href="#endpoint-generic">5. endpoint/generic.ts</a>
+    <a class="section-label">Cloudflare adapter</a>
+    <a href="#cf-passthrough">6. image-passthrough-endpoint</a>
+    <a href="#cf-binding-transform">7. image-binding-transform</a>
+    <a class="section-label">Test</a>
+    <a href="#tests">8. remote.test.ts</a>
+  </aside>
+
+  <main class="main">
+    <header class="page-header">
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <span style="background:#58a6ff;color:#0d1117;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;">📊 Section View</span>
+        <a href="example-commits.html" style="background:#21262d;color:#8b949e;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;text-decoration:none;border:1px solid #30363d;">📅 Commit Timeline →</a>
+      </div>
+      <h1>PR <a href="https://github.com/withastro/astro/pull/16519" style="color:inherit;text-decoration:none;">#16519</a> · feat: Support redirects on external image URLs</h1>
+      <div class="subtitle">
+        <code>feat/image-redirects → main</code> · louisescher · 13 files changed · 13 commits
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="num add">+423</div><div class="lbl">additions</div></div>
+        <div class="stat"><div class="num del">−37</div><div class="lbl">deletions</div></div>
+        <div class="stat"><div class="num">13</div><div class="lbl">files changed</div></div>
+        <div class="stat"><div class="num">10</div><div class="lbl">max redirects</div></div>
+      </div>
+    </header>
+
+    <!-- ============= Architecture ============= -->
+    <section class="diff-section" id="arch">
+      <h2>Architectural Shift — redirect 처리 방식 전환</h2>
+      <div class="path">overview · 외부 이미지 URL이 3xx를 반환할 때의 동작 변화</div>
+      <div class="arch">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE — silent fail</div>
+<pre><code class="language-text">fetch(imageUrl, { redirect: 'manual' })
+  └─ response.status 300~399?
+       └─ throw Error("was redirected")
+            ← 이미지 최적화 실패, 이유 불명확
+
+문제:
+  - CDN redirect (301/302)는 정상 패턴
+  - 개발자가 remotePatterns를 맞게 설정해도
+    첫 URL이 redirect면 무조건 실패
+  - 어느 도메인으로 redirect됐는지 검증 불가</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER — fetchWithRedirects()</div>
+<pre><code class="language-text">fetchWithRedirects({ url, imageConfig })
+  └─ response.status 301/302/303/307/308?
+       └─ Location header 추출
+            └─ isRemoteAllowed(redirectUrl)?
+                 ├─ NO  → throw (disallowed redirect)
+                 └─ YES → 재귀 호출 (최대 10회)
+                           └─ 최종 Response 반환
+
+효과:
+  - CDN redirect chain 자동 추적
+  - hop마다 도메인 허용 여부 검증
+  - localhost/127.0.0.1/[::1] 자동 허용
+  - build, dev endpoint, CF adapter 공통 사용</code></pre>
+        </div>
+      </div>
+      <div class="note">
+        <strong>핵심 의미:</strong> <code>redirect: 'manual'</code> + 상태 코드 분기라는 흩어진 패턴이 <code>fetchWithRedirects()</code> 단일 helper로 통합되었습니다. 각 redirect hop의 destination을 <code>image.remotePatterns</code> / <code>image.domains</code>로 검증하므로 open redirect를 통한 허가되지 않은 이미지 로드가 차단됩니다.
+      </div>
+    </section>
+
+    <!-- ============= 1. fetchWithRedirects ============= -->
+    <section class="diff-section" id="fetch-with-redirects">
+      <h2>1. <code>fetchWithRedirects()</code> — 신규 utility 함수</h2>
+      <div class="path">packages/astro/src/assets/utils/redirectValidation.ts · 신규 파일 +118줄</div>
+      <div class="desc">
+        build, dev endpoint, Cloudflare adapter 3곳이 공통으로 사용하는 핵심 helper. 재귀적으로 redirect를 따라가면서 각 hop의 destination을 <code>isRemoteAllowed()</code>로 검증합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>기존 — 각 호출 지점마다 수동 처리</div>
+<pre><code class="language-ts">// remote.ts, generic.ts, shared.ts, CF adapter 등
+// 각 파일에 동일한 패턴이 산재:
+const res = await fetchFn(req, { redirect: 'manual' });
+
+if (res.status >= 300 && res.status < 400) {
+  throw new Error(`...was redirected.`);
+  // 또는 return undefined;
+  // 또는 return new Response('Not Found', { status: 404 });
+}
+// → redirect 목적지 검증 없음
+// → 오류 메시지/동작이 호출 지점마다 다름</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>신규 — fetchWithRedirects()</div>
+<pre><code class="language-ts">export async function fetchWithRedirects(
+  options: FetchRedirectOptions
+): Promise<Response> {
+  const { url, headers, imageConfig,
+    fetchFn = globalThis.fetch,
+    redirectLimit = 10,
+    onMaxRedirectsExceeded = ...,
+    onMissingLocationHeader = ...,
+    onDisallowedRedirect = ...,
+  } = options;
+
+  if (redirectLimit <= 0) {
+    throw onMaxRedirectsExceeded(urlString);
+  }
+
+  const res = await fetchFn(req, { redirect: 'manual' });
+
+  if ([301, 302, 303, 307, 308].includes(res.status)) {
+    const location = res.headers.get('Location');
+    if (!location) throw onMissingLocationHeader(res.status, urlString);
+
+    const redirectUrl = new URL(location, urlString).toString();
+    if (!isRemoteAllowed(redirectUrl, imageConfig)) {
+      throw onDisallowedRedirect(urlString, redirectUrl);
+    }
+
+    return fetchWithRedirects({ ...options,
+      url: redirectUrl,
+      redirectLimit: redirectLimit - 1,
+    });
+  }
+  return res;
+}</code></pre>
+        </div>
+      </div>
+      <div class="note">
+        <strong>설계 포인트:</strong> 에러 핸들러(<code>onMaxRedirectsExceeded</code>, <code>onMissingLocationHeader</code>, <code>onDisallowedRedirect</code>)를 옵션으로 주입받아 호출 지점마다 다른 <code>AstroError</code> 또는 일반 <code>Error</code>를 던질 수 있습니다. <code>remotePatterns</code>, <code>domains</code> 모두 <code>undefined</code>-safe하게 <code>?? []</code>로 처리합니다.
+      </div>
+    </section>
+
+    <!-- ============= 2. loadRemoteImage ============= -->
+    <section class="diff-section" id="build-remote">
+      <h2>2. <code>loadRemoteImage</code> — build 시 image fetch</h2>
+      <div class="path">packages/astro/src/assets/build/remote.ts · +20 / −9</div>
+      <div class="desc">
+        빌드 타임에 원격 이미지를 가져오는 함수. redirect 처리 로직을 <code>fetchWithRedirects</code>에 위임하고, <code>imageConfig</code>를 시그니처에 추가해 caller(<code>generate.ts</code>)에서 전달받도록 변경합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">export async function loadRemoteImage(
+  src: string,
+  fetchFn: typeof fetch = globalThis.fetch,
+) {
+  const req = new Request(src);
+  const res = await fetchFn(req, { redirect: 'manual' });
+
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(
+      `Failed to load remote image ${src}. The request was redirected.`
+    );
+  }
+
+  if (!res.ok) { throw new Error(/* ... */); }
+
+  // CachePolicy 계산을 위해 req 사용
+  const policy = new CachePolicy(
+    webToCachePolicyRequest(req),
+    webToCachePolicyResponse(res)
+  );
+  /* ... */
+}</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">export async function loadRemoteImage(
+  src: string,
+  fetchFn: typeof fetch = globalThis.fetch,
+  imageConfig: RemoteImageConfig = { remotePatterns: [], domains: [] },
+) {
+  const res = await fetchWithRedirects({
+    url: src,
+    fetchFn,
+    imageConfig,
+  });
+
+  if (!res.ok) { throw new Error(/* ... */); }
+
+  // req는 CachePolicy용으로만 분리
+  const req = new Request(src);
+  const policy = new CachePolicy(
+    webToCachePolicyRequest(req),
+    webToCachePolicyResponse(res)
+  );
+  /* ... */
+}</code></pre>
+        </div>
+      </div>
+      <div class="note">
+        <strong>시그니처 변화:</strong> <code>imageConfig</code> 파라미터가 추가되었습니다. <code>generate.ts</code>에서 <code>loadRemoteImage(path, undefined, env.imageConfig)</code>로 호출해 실제 프로젝트 설정이 전달됩니다. <code>revalidateRemoteImage</code>도 동일하게 갱신되었습니다.
+      </div>
+    </section>
+
+    <!-- ============= 3. remoteProbe ============= -->
+    <section class="diff-section" id="remote-probe">
+      <h2>3. <code>inferRemoteSize</code> — dimension probe</h2>
+      <div class="path">packages/astro/src/assets/utils/remoteProbe.ts · +30 / −4</div>
+      <div class="desc">
+        이미지 크기를 사전에 추론하기 위해 remote URL을 probe하는 함수. redirect 중 예외를 <code>AstroError</code>로 매핑하고, 최종 URL을 <code>isRemoteAllowed</code>로 재검증합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">// Start fetching the image
+const response = await fetch(url, { redirect: 'manual' });
+
+if (response.status >= 300 && response.status < 400) {
+  throw new AstroError({
+    ...AstroErrorData.FailedToFetchRemoteImageDimensions,
+    message: AstroErrorData.FailedToFetchRemoteImageDimensions.message(url),
+  });
+}
+// 최종 URL 검증 없음</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">let response: Response;
+try {
+  response = await fetchWithRedirects({
+    url,
+    onMaxRedirectsExceeded: (u) => new AstroError({
+      ...AstroErrorData.FailedToFetchRemoteImageDimensions,
+      message: AstroErrorData.FailedToFetchRemoteImageDimensions.message(u),
+    }),
+    onMissingLocationHeader: (_status, u) => new AstroError({ /* ... */ }),
+    imageConfig: imageConfig ?? { remotePatterns: [], domains: [] },
+  });
+} catch (_err) {
+  throw new AstroError({ /* FailedToFetchRemoteImageDimensions */ });
+}
+
+// 최종 URL이 허용된 remote인지 재검증
+if (allowlistConfig && !isRemoteAllowed(response.url, allowlistConfig)) {
+  throw new AstroError({ ...AstroErrorData.RemoteImageNotAllowed, /* ... */ });
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============= 4. endpoint/shared ============= -->
+    <section class="diff-section" id="endpoint-shared">
+      <h2>4. <code>endpoint/shared.ts</code> — localhost 자동 허용</h2>
+      <div class="path">packages/astro/src/assets/endpoint/shared.ts · +9 / −2</div>
+      <div class="desc">
+        dev server에서 동작하는 공유 endpoint. <code>isLocal</code> helper를 추가해 <code>localhost</code>, <code>127.0.0.1</code>, <code>[::1]</code>로의 redirect는 <code>remotePatterns</code> 설정 없이도 자동으로 허용합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">export async function loadRemoteImage(
+  src: URL
+): Promise<Buffer | undefined> {
+  try {
+    const res = await fetch(src, { redirect: 'manual' });
+
+    if (res.status >= 300 && res.status < 400) {
+      return undefined;
+    }
+    /* ... */
+  }
+}</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">const isLocal = (url: string) => {
+  const hostname = new URL(url).hostname;
+  return hostname === 'localhost'
+    || hostname === '127.0.0.1'
+    || hostname === '[::1]';
+};
+
+export async function loadRemoteImage(
+  src: URL
+): Promise<Buffer | undefined> {
+  try {
+    const res = await fetchWithRedirects({ url: src, imageConfig });
+
+    // 로컬 URL은 remotePatterns 설정 없이도 허용
+    if (!isRemoteAllowed(res.url, imageConfig) && !isLocal(res.url)) {
+      return undefined;
+    }
+    /* ... */
+  }
+}</code></pre>
+        </div>
+      </div>
+      <div class="note">
+        <strong>의미:</strong> dev server 자체 URL(예: <code>http://localhost:4321/images/photo.jpg</code>)이 redirect chain에 등장해도 별도 설정 없이 통과합니다. 프로덕션 환경에서는 이 조건에 해당하는 hostname이 없으므로 동작 변화 없음.
+      </div>
+    </section>
+
+    <!-- ============= 5. endpoint/generic ============= -->
+    <section class="diff-section" id="endpoint-generic">
+      <h2>5. <code>endpoint/generic.ts</code> — generic endpoint</h2>
+      <div class="path">packages/astro/src/assets/endpoint/generic.ts · +4 / −6</div>
+      <div class="desc">
+        Astro dev server의 이미지 최적화 endpoint. redirect 상태 코드 분기를 제거하고 <code>fetchWithRedirects</code>로 교체합니다. 최종 URL의 allowlist 검증이 응답 반환 전에 추가됩니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">async function loadRemoteImage(src: URL, headers: Headers) {
+  try {
+    const res = await fetch(src, {
+      headers,
+      redirect: 'manual',
+    });
+
+    // redirect면 그냥 undefined 반환 (silent fail)
+    if (res.status >= 300 && res.status < 400) {
+      return undefined;
+    }
+    /* ... */
+  }
+}</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">async function loadRemoteImage(src: URL, headers: Headers) {
+  try {
+    const res = await fetchWithRedirects({
+      url: src,
+      headers,
+      imageConfig,
+    });
+
+    // 최종 URL이 허용된 도메인인지 검증
+    if (!isRemoteAllowed(res.url, imageConfig)) {
+      return undefined;
+    }
+    /* ... */
+  }
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============= 6. CF passthrough ============= -->
+    <section class="diff-section" id="cf-passthrough">
+      <h2>6. Cloudflare adapter — <code>image-passthrough-endpoint</code></h2>
+      <div class="path">packages/integrations/cloudflare/src/entrypoints/image-passthrough-endpoint.ts · +5 / −1</div>
+      <div class="desc">
+        Cloudflare Workers에서 동작하는 이미지 passthrough endpoint. <code>astro/assets</code>에서 <code>fetchWithRedirects</code>를 import해 수동 <code>fetch</code> 호출을 교체합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">if (!isRemoteAllowed(href, imageConfig)) {
+  return new Response('Forbidden', { status: 403 });
+}
+response = await fetch(href, { redirect: 'manual' });
+// redirect 추적 없음 — 첫 hop에서 3xx면 이후 처리 실패</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">import { fetchWithRedirects } from 'astro/assets';
+
+if (!isRemoteAllowed(href, imageConfig)) {
+  return new Response('Forbidden', { status: 403 });
+}
+response = await fetchWithRedirects({
+  url: href,
+  imageConfig,
+});
+// redirect chain을 따라가되 각 hop 검증</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============= 7. CF binding transform ============= -->
+    <section class="diff-section" id="cf-binding-transform">
+      <h2>7. Cloudflare adapter — <code>image-binding-transform</code></h2>
+      <div class="path">packages/integrations/cloudflare/src/utils/image-binding-transform.ts · +18 / −5</div>
+      <div class="desc">
+        Cloudflare Images binding을 통한 이미지 변환 유틸. remote path일 때의 fetch 로직을 <code>fetchWithRedirects</code>로 교체하고, try/catch로 에러를 404로 매핑합니다. 최종 URL에 대해 <code>isRemoteAllowed</code> 추가 검증을 수행합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">const imageSrc = new URL(href, url.origin);
+const content = await (isRemotePath(href)
+  ? fetch(imageSrc, { redirect: 'manual' })
+  : assets.fetch(imageSrc));
+
+if (content.status >= 300 && content.status < 400) {
+  return new Response('Not Found', { status: 404 });
+}</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">const imageSrc = new URL(href, url.origin);
+let content: Response;
+
+if (isRemotePath(href)) {
+  try {
+    content = await fetchWithRedirects({ url: imageSrc, imageConfig });
+
+    // redirect 최종 URL이 허용된 도메인인지 재검증
+    if (!isRemoteAllowed(content.url, imageConfig)) {
+      return new Response('Forbidden', { status: 403 });
+    }
+  } catch {
+    return new Response('Not Found', { status: 404 });
+  }
+} else {
+  content = await assets.fetch(imageSrc);
+}</code></pre>
+        </div>
+      </div>
+      <div class="note">
+        <strong>변화 포인트:</strong> 기존엔 3xx를 단순히 404로 처리했지만, 이제 redirect를 따라간 뒤 허가되지 않은 도메인이면 403, fetch 자체 실패면 404를 반환합니다. 응답 코드가 오류 원인을 더 정확히 표현합니다.
+      </div>
+    </section>
+
+    <!-- ============= 8. Tests ============= -->
+    <section class="diff-section" id="tests">
+      <h2>8. <code>remote.test.ts</code> — 신규 테스트 커버리지</h2>
+      <div class="path">packages/astro/test/units/assets/remote.test.ts · +176 / −9</div>
+      <div class="desc">
+        <code>loadRemoteImage</code>에 대한 6가지 신규 테스트 케이스. mock fetch를 통해 redirect chain 시나리오를 단위 수준에서 검증합니다.
+      </div>
+      <div class="split">
+        <div class="pane">
+          <div class="pane-header before"><span class="dot"></span>기존 테스트 (변경 전)</div>
+<pre><code class="language-ts">// revalidateRemoteImage만 테스트
+it('throws on redirect responses (e.g. 301)', async () => {
+  await assert.rejects(
+    () => revalidateRemoteImage(
+      'https://example.com/img.jpg',
+      { etag: '"abc"' },
+      makeFetchMock(301, { Location: 'https://example.com/new.jpg' }),
+    ),
+    /redirected/,
+  );
+});</code></pre>
+        </div>
+        <div class="pane">
+          <div class="pane-header after"><span class="dot"></span>신규 테스트 케이스 목록</div>
+<pre><code class="language-ts">describe('loadRemoteImage', () => {
+  it('successfully loads remote image from allowed domain');
+  // 정상 200 응답, data 길이 및 etag 검증
+
+  it('follows 301 redirect to allowed domain');
+  // fetchCallCount === 2, 최종 data 검증
+
+  it('rejects redirect to disallowed domain');
+  // evil.com → /not an allowed remote location/ 에러
+
+  it('follows chain of redirects with all destinations allowed');
+  // 301 → 302 → 200, fetchCallCount === 3
+
+  it('throws on redirect with missing Location header');
+  // 301 + no Location → /missing Location header/
+
+  it('throws on excessive redirects');
+  // 무한 301 루프 → /Maximum redirect depth exceeded/
+  // fetchCallCount >= 10 검증
+});</code></pre>
+        </div>
+      </div>
+      <div class="note">
+        <strong>테스트 설계:</strong> <code>makeFetchMock</code>에 <code>url</code> 파라미터가 추가되어 redirect 후 최종 URL을 시뮬레이션할 수 있게 되었습니다. stateful mock(<code>fetchCallCount</code>)으로 다단 redirect chain을 재현합니다.
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-typescript.min.js"></script>
+</body>
+</html>

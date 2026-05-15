@@ -1,0 +1,15 @@
+# Claude Code / oh-my-claudecode tooling state
+.omc/
+.omx/
+.claude/
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+
+# Generated output
+/tmp/
+*.local

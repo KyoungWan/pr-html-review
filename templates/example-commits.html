@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>PR #16519 — Commit Timeline</title>
+<link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2128;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --feat: #3fb950;
+    --fix: #f0883e;
+    --refactor: #a371f7;
+    --docs: #58a6ff;
+    --chore: #8b949e;
+    --test: #2ea043;
+    --merge: #79c0ff;
+    --del-bg: #67060c33;
+    --del-bar: #f85149;
+    --add-bg: #04361433;
+    --add-bar: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .layout { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 24px 16px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .sidebar h1 {
+    font-size: 14px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 0 0 16px 0;
+  }
+  .sidebar a {
+    display: block;
+    color: var(--text);
+    text-decoration: none;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    margin-bottom: 2px;
+    transition: background 0.15s;
+  }
+  .sidebar a:hover { background: var(--panel-2); }
+  .sidebar a.section-label {
+    color: var(--muted);
+    text-transform: uppercase;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    margin-top: 16px;
+    padding-bottom: 4px;
+    pointer-events: none;
+  }
+  .sidebar .count {
+    float: right;
+    color: var(--muted);
+    font-size: 11px;
+    background: var(--panel-2);
+    border-radius: 10px;
+    padding: 0 6px;
+  }
+  .toolbar {
+    margin: 16px 0;
+    padding: 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .toolbar-label {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .toolbar button {
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    margin-bottom: 4px;
+    transition: all 0.15s;
+  }
+  .toolbar button:hover { border-color: var(--accent); color: var(--accent); }
+  .toolbar button:last-child { margin-bottom: 0; }
+
+  .main { flex: 1; padding: 32px 40px 80px 40px; min-width: 0; max-width: 1400px; }
+  header.page-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+  }
+  header.page-header h1 { margin: 0 0 8px 0; font-size: 26px; }
+  header.page-header .subtitle { color: var(--muted); font-size: 14px; }
+  .stats { display: flex; gap: 24px; margin-top: 16px; flex-wrap: wrap; }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+  .stat .num { font-size: 18px; font-weight: 600; }
+  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+  section.phase { margin-bottom: 56px; scroll-margin-top: 24px; }
+  section.phase h2 {
+    font-size: 20px;
+    margin: 0 0 4px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  section.phase .phase-meta {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+
+  .timeline { position: relative; padding-left: 28px; }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 9px;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    background: var(--border);
+  }
+
+  .commit { position: relative; margin-bottom: 16px; scroll-margin-top: 24px; }
+  .commit::before {
+    content: '';
+    position: absolute;
+    left: -23px;
+    top: 18px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    z-index: 1;
+  }
+  .commit[data-type="feat"]::before     { border-color: var(--feat); }
+  .commit[data-type="fix"]::before      { border-color: var(--fix); }
+  .commit[data-type="refactor"]::before { border-color: var(--refactor); }
+  .commit[data-type="docs"]::before     { border-color: var(--docs); }
+  .commit[data-type="chore"]::before    { border-color: var(--chore); }
+  .commit[data-type="test"]::before     { border-color: var(--test); }
+  .commit[data-type="merge"]::before    { border-color: var(--merge); background: var(--merge); }
+
+  /* === commit-card는 <details> === */
+  details.commit-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    transition: border-color 0.15s;
+  }
+  details.commit-card:hover { border-color: #484f58; }
+  details.commit-card[open] { border-color: var(--accent); }
+
+  details.commit-card > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--panel-2);
+    user-select: none;
+    position: relative;
+  }
+  details.commit-card > summary::-webkit-details-marker { display: none; }
+  details.commit-card > summary::after {
+    content: '▾';
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%) rotate(-90deg);
+    transition: transform 0.15s;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  details.commit-card[open] > summary::after {
+    transform: translateY(-50%) rotate(0deg);
+    color: var(--accent);
+  }
+  details.commit-card > summary:hover { background: #21262d; }
+  details.commit-card[open] > summary {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .commit-sha {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    color: var(--accent);
+    text-decoration: none;
+    background: var(--bg);
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  .commit-sha:hover { background: var(--panel); }
+  .commit-date {
+    color: var(--muted);
+    font-size: 12px;
+    font-family: ui-monospace, monospace;
+  }
+  .commit-type {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+  .commit-type.feat     { background: rgba(63,185,80,0.15);  color: var(--feat); }
+  .commit-type.fix      { background: rgba(240,136,62,0.15); color: var(--fix); }
+  .commit-type.refactor { background: rgba(163,113,247,0.15); color: var(--refactor); }
+  .commit-type.docs     { background: rgba(88,166,255,0.15);  color: var(--docs); }
+  .commit-type.chore    { background: rgba(139,148,158,0.2);  color: var(--chore); }
+  .commit-type.test     { background: rgba(46,160,67,0.2);    color: var(--test); }
+  .commit-type.merge    { background: rgba(121,192,255,0.15); color: var(--merge); }
+  .commit-scope { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; }
+  .commit-subject {
+    width: 100%;
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: 600;
+    padding-right: 30px;
+  }
+
+  .change-summary {
+    padding: 14px 18px;
+    background: rgba(88,166,255,0.06);
+    border-bottom: 1px solid var(--border);
+    font-size: 13.5px;
+    color: #e6edf3;
+    line-height: 1.7;
+  }
+  .change-summary .label {
+    display: inline-block;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    margin-bottom: 6px;
+  }
+  .change-summary code {
+    background: var(--bg);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 12.5px;
+    color: #d2a8ff;
+  }
+  .change-summary .flow {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    margin: 6px 0;
+    color: var(--muted);
+  }
+  .change-summary .flow .hl { color: var(--add-bar); }
+  .file-tag {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 4px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    color: var(--accent);
+  }
+  .file-tag::before { content: '📄 '; }
+
+  .diff-snippets { padding: 14px 18px; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .snippet-title {
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    background: var(--panel-2);
+    border-radius: 5px;
+    border-left: 3px solid var(--accent);
+    font-size: 12.5px;
+    color: var(--text);
+    font-family: ui-monospace, monospace;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .snippet-title::before { content: '📄'; flex-shrink: 0; }
+  .snippet-title .label-prefix {
+    color: var(--muted);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    flex-shrink: 0;
+  }
+  .snippet-title .path {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .split.single { grid-template-columns: 1fr; }
+  .pane {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--panel);
+  }
+  .pane-header {
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pane-header.before { background: var(--del-bg); color: #ffa198; }
+  .pane-header.after  { background: var(--add-bg); color: #7ee787; }
+  .pane-header.note   { background: rgba(88,166,255,0.12); color: var(--accent); }
+  .pane-header .dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .pane-header.before .dot { background: var(--del-bar); }
+  .pane-header.after  .dot { background: var(--add-bar); }
+  pre[class*="language-"] {
+    margin: 0 !important;
+    border-radius: 0 !important;
+    background: var(--panel) !important;
+    font-size: 11.5px !important;
+    padding: 12px 14px !important;
+    overflow-x: auto;
+  }
+  code[class*="language-"] {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  }
+
+  details.files {
+    background: var(--bg);
+  }
+  details.files summary {
+    padding: 10px 18px;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 12px;
+    user-select: none;
+    list-style: none;
+  }
+  details.files summary::-webkit-details-marker { display: none; }
+  details.files summary::before {
+    content: '▶'; display: inline-block; transition: transform 0.15s;
+    margin-right: 6px; font-size: 9px;
+  }
+  details.files[open] summary::before { transform: rotate(90deg); }
+  details.files summary:hover { color: var(--text); }
+  .file-list {
+    padding: 4px 18px 14px 18px;
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+  }
+  .file-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+  }
+  .file-row .path { color: var(--text); }
+  .file-row .stat-cell { color: var(--muted); flex-shrink: 0; margin-left: 16px; }
+  .file-row.deleted .path { color: var(--fix); text-decoration: line-through; opacity: 0.7; }
+  .file-row.added .path::before { content: 'new '; color: var(--feat); font-size: 10px; }
+
+  .phase-summary {
+    background: var(--panel);
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    font-size: 13px;
+    color: #c9d1d9;
+  }
+  .phase-summary strong { color: var(--accent); }
+
+  @media (max-width: 1200px) {
+    .split { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .main { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <h1>PR #16519 — Commits</h1>
+
+    <div class="toolbar">
+      <div class="toolbar-label">All cards</div>
+      <button onclick="document.querySelectorAll('details.commit-card').forEach(d=>d.open=true)">▾ Expand all</button>
+      <button onclick="document.querySelectorAll('details.commit-card').forEach(d=>d.open=false)">▸ Collapse all</button>
+    </div>
+
+    <a class="section-label">Phases</a>
+    <a href="#phase-1">🎯 Feature implementation <span class="count">1</span></a>
+    <a href="#phase-2">💬 Code review patches <span class="count">2</span></a>
+    <a href="#phase-3">🛠️ Integration fixes <span class="count">2</span></a>
+    <a href="#phase-4">🧪 Test corrections <span class="count">1</span></a>
+    <a href="#phase-5">📝 Changeset polish <span class="count">1</span></a>
+    <a href="#phase-6">♻️ Refactor — shared utility <span class="count">2</span></a>
+    <a href="#phase-7">✨ Final polish <span class="count">2</span></a>
+    <a href="#phase-8">🔀 Merge sync <span class="count">2</span></a>
+    <a class="section-label">Switch view</a>
+    <a href="example-section-view.html">📊 Section View →</a>
+  </aside>
+
+  <main class="main">
+    <header class="page-header">
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <a href="example-section-view.html" style="background:#21262d;color:#8b949e;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;text-decoration:none;border:1px solid #30363d;">📊 Section View</a>
+        <span style="background:#58a6ff;color:#0d1117;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;">📅 Commit Timeline</span>
+      </div>
+      <h1>PR <a href="https://github.com/withastro/astro/pull/16519" style="color:inherit;text-decoration:none;">#16519</a> · Commit Timeline</h1>
+      <div class="subtitle">
+        커밋별 변경의 본질 + 핵심 before/after 코드 — <code>feat/image-redirects → main</code>
+        <br><span style="font-size:12px;">💡 각 commit 헤더를 클릭하면 세부 내용을 접거나 펼 수 있습니다. 좌측 toolbar에서 일괄 토글도 가능합니다.</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="num">13</div><div class="lbl">total commits</div></div>
+        <div class="stat"><div class="num">2026-04-29 → 05-06</div><div class="lbl">timespan</div></div>
+        <div class="stat"><div class="num">8</div><div class="lbl">logical phases</div></div>
+      </div>
+    </header>
+
+    <!-- ============= Phase 1 ============= -->
+    <section class="phase" id="phase-1">
+      <h2>🎯 Phase 1 — Feature implementation</h2>
+      <div class="phase-meta">2026-04-29 · 1 commit · 핵심 구현</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> PR의 핵심 기능인 redirect 추적 로직을 단일 커밋으로 구현. <code>fetchWithRedirects()</code>를 신규 파일로 도입하고 build, endpoint, Cloudflare adapter에 일괄 적용.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== b21110b2 ====== -->
+        <div class="commit" data-type="feat" id="c-b21110b2">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/b21110b211e9f81a2506e95b6ee1efd53ff4e53c" target="_blank" onclick="event.stopPropagation()">b21110b2</a>
+              <span class="commit-date">2026-04-29 20:36</span>
+              <span class="commit-type feat">feat</span>
+              <span class="commit-scope">assets</span>
+              <div class="commit-subject">⭐ feat: Manual image redirect following</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 핵심 behavior change</div>
+              이 PR의 모든 변화를 담은 첫 번째 커밋. 외부 이미지 URL이 301/302/303/307/308을 반환할 때 Astro가 그냥 에러를 던지던 문제를 해결합니다.
+
+              <strong><code>fetchWithRedirects()</code></strong>라는 새 helper를 <code>redirectValidation.ts</code>에 구현하고, 기존에 각 파일에 흩어져 있던 <code>fetch(url, { redirect: 'manual' })</code> + 3xx 체크 패턴을 이 한 함수로 대체합니다. 함수는 재귀적으로 redirect를 따라가되, 각 hop의 destination이 <code>image.remotePatterns</code> 또는 <code>image.domains</code>에 허용되는지 검증합니다. 최대 10회 제한으로 무한 루프를 방지합니다.
+
+              <div class="flow">기존: fetch(url, {redirect:'manual'}) → 3xx? → throw/return undefined<br>
+              이후: <span class="hl">fetchWithRedirects</span>({ url, imageConfig })<br>
+              &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 3xx → Location 추출 → isRemoteAllowed 검증 → 재귀<br>
+              &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 2xx → Response 반환</div>
+
+              적용 범위: <code>build/remote.ts</code>(loadRemoteImage), <code>endpoint/shared.ts</code>, <code>endpoint/generic.ts</code>, <code>cloudflare/image-passthrough-endpoint.ts</code>, <code>cloudflare/image-binding-transform.ts</code>, <code>utils/remoteProbe.ts</code>.
+            </div>
+            <div class="diff-snippets">
+              <div class="snippet-title"><span class="label-prefix">신규 파일</span><span class="path">packages/astro/src/assets/utils/redirectValidation.ts</span></div>
+              <div class="split">
+                <div class="pane">
+                  <div class="pane-header before"><span class="dot"></span>BEFORE — 기존 각 파일 패턴</div>
+<pre><code class="language-ts">// remote.ts, generic.ts, shared.ts 등 모두 동일 패턴
+const req = new Request(src);
+const res = await fetchFn(req, { redirect: 'manual' });
+
+if (res.status >= 300 && res.status < 400) {
+  throw new Error(
+    `Failed to load remote image ${src}. ` +
+    `The request was redirected.`
+  );
+}
+// redirect 목적지 검증 없음
+// 각 호출 지점마다 오류 메시지 다름</code></pre>
+                </div>
+                <div class="pane">
+                  <div class="pane-header after"><span class="dot"></span>AFTER — fetchWithRedirects()</div>
+<pre><code class="language-ts">export async function fetchWithRedirects(
+  options: FetchRedirectOptions
+): Promise<Response> {
+  const { url, imageConfig, fetchFn = globalThis.fetch,
+    redirectLimit = 10, /* error handlers */ } = options;
+
+  if (redirectLimit <= 0) throw onMaxRedirectsExceeded(url);
+
+  const res = await fetchFn(req, { redirect: 'manual' });
+
+  if ([301, 302, 303, 307, 308].includes(res.status)) {
+    const location = res.headers.get('Location');
+    if (!location) throw onMissingLocationHeader(res.status, url);
+
+    const redirectUrl = new URL(location, urlString).toString();
+    if (!isRemoteAllowed(redirectUrl, imageConfig)) {
+      throw onDisallowedRedirect(urlString, redirectUrl);
+    }
+    return fetchWithRedirects({ ...options,
+      url: redirectUrl, redirectLimit: redirectLimit - 1 });
+  }
+  return res;
+}</code></pre>
+                </div>
+              </div>
+
+              <div class="snippet-title" style="margin-top:12px;"><span class="label-prefix">변경 파일</span><span class="path">packages/astro/src/assets/build/remote.ts</span></div>
+              <div class="split">
+                <div class="pane">
+                  <div class="pane-header before"><span class="dot"></span>BEFORE</div>
+<pre><code class="language-ts">export async function loadRemoteImage(
+  src: string,
+  fetchFn: typeof fetch = globalThis.fetch,
+) {
+  const req = new Request(src);
+  const res = await fetchFn(req, { redirect: 'manual' });
+
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`Failed to load remote image ${src}.`
+      + ` The request was redirected.`);
+  }
+  /* ... */
+}</code></pre>
+                </div>
+                <div class="pane">
+                  <div class="pane-header after"><span class="dot"></span>AFTER</div>
+<pre><code class="language-ts">export async function loadRemoteImage(
+  src: string,
+  fetchFn: typeof fetch = globalThis.fetch,
+  imageConfig: RemoteImageConfig = { remotePatterns: [], domains: [] },
+) {
+  const res = await fetchWithRedirects({
+    url: src, fetchFn, imageConfig,
+  });
+  /* ... */
+}</code></pre>
+                </div>
+              </div>
+            </div>
+            <details class="files">
+              <summary>8 files changed · +423 / −37 (초기 구현 기준)</summary>
+              <div class="file-list">
+                <div class="file-row added"><span class="path">packages/astro/src/assets/utils/redirectValidation.ts</span><span class="stat-cell">+118 / −0</span></div>
+                <div class="file-row"><span class="path">packages/astro/src/assets/build/remote.ts</span><span class="stat-cell">+20 / −9</span></div>
+                <div class="file-row"><span class="path">packages/astro/src/assets/utils/remoteProbe.ts</span><span class="stat-cell">+30 / −4</span></div>
+                <div class="file-row"><span class="path">packages/astro/src/assets/endpoint/shared.ts</span><span class="stat-cell">+9 / −2</span></div>
+                <div class="file-row"><span class="path">packages/astro/src/assets/endpoint/generic.ts</span><span class="stat-cell">+4 / −6</span></div>
+                <div class="file-row"><span class="path">packages/integrations/cloudflare/src/entrypoints/image-passthrough-endpoint.ts</span><span class="stat-cell">+5 / −1</span></div>
+                <div class="file-row"><span class="path">packages/integrations/cloudflare/src/utils/image-binding-transform.ts</span><span class="stat-cell">+18 / −5</span></div>
+                <div class="file-row"><span class="path">packages/astro/test/units/assets/remote.test.ts</span><span class="stat-cell">+176 / −9</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 2 ============= -->
+    <section class="phase" id="phase-2">
+      <h2>💬 Phase 2 — Code review patches</h2>
+      <div class="phase-meta">2026-04-30 · 2 commits · Co-authored-by: Armand Philippot</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> 리뷰어(ArmandPhilippot)의 피드백을 반영한 두 건의 수정. changeset 문서 개선과 타입 정의 보완.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== 1b4a2bac ====== -->
+        <div class="commit" data-type="docs" id="c-1b4a2bac">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/1b4a2bac30a4e784c5c55be87955bd5659d24ee8" target="_blank" onclick="event.stopPropagation()">1b4a2bac</a>
+              <span class="commit-date">2026-04-30 04:03</span>
+              <span class="commit-type docs">docs</span>
+              <span class="commit-scope">changeset</span>
+              <div class="commit-subject">Update .changeset/khaki-keys-guess.md</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 문서 개선</div>
+              changeset 파일의 설명을 리뷰어 피드백에 맞춰 정다듬습니다. 신규 동작(redirect 추적 + 검증)과 설정 예시를 더 명확하게 기술합니다. <code>image.domains</code> 예시 코드와 <code>remotePatterns: [{protocol: 'https'}]</code>로 모든 HTTPS redirect를 신뢰하는 설정 예시가 포함됩니다.
+              <span class="file-tag">.changeset/khaki-keys-guess.md</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">.changeset/khaki-keys-guess.md</span><span class="stat-cell">+38 / −0</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+        <!-- ====== c5cff07a ====== -->
+        <div class="commit" data-type="docs" id="c-c5cff07a">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/c5cff07a73d4a776cc5d6075cb80975455c1fe4a" target="_blank" onclick="event.stopPropagation()">c5cff07a</a>
+              <span class="commit-date">2026-04-30 04:06</span>
+              <span class="commit-type docs">docs</span>
+              <span class="commit-scope">config</span>
+              <div class="commit-subject">Update packages/astro/src/types/public/config.ts</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · JSDoc 보완</div>
+              <code>AstroUserConfig['image']['remotePatterns']</code>의 JSDoc에 redirect 동작에 관한 설명을 추가합니다. "HTTP redirects are also followed when an image URL matches a remote pattern. The final destination URL must be among the allowed remote patterns to be loaded." 한 문장이 타입 정의 문서에 삽입됩니다.
+              <span class="file-tag">packages/astro/src/types/public/config.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/src/types/public/config.ts</span><span class="stat-cell">+2 / −0</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 3 ============= -->
+    <section class="phase" id="phase-3">
+      <h2>🛠️ Phase 3 — Integration fixes</h2>
+      <div class="phase-meta">2026-04-30 · 2 commits · 누락된 연동 수정</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> 초기 구현에서 빠진 두 가지 연동 문제를 수정. Cloudflare passthrough endpoint가 신규 fetch 방식을 사용하지 않은 문제, dev server 로컬 URL이 차단되는 문제.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== f2546e51 ====== -->
+        <div class="commit" data-type="fix" id="c-f2546e51">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/f2546e512f6f40aebdf81e4069c8bbf41a69ef9f" target="_blank" onclick="event.stopPropagation()">f2546e51</a>
+              <span class="commit-date">2026-04-30 05:09</span>
+              <span class="commit-type fix">fix</span>
+              <span class="commit-scope">cloudflare</span>
+              <div class="commit-subject">fix: Cloudflare passthrough endpoint not using new fetch method</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 누락 연동 수정</div>
+              <code>image-passthrough-endpoint.ts</code>가 초기 커밋에서 <code>fetchWithRedirects</code>로 교체되지 않고 기존 <code>fetch(href, { redirect: 'manual' })</code>가 남아 있었습니다. 이를 <code>fetchWithRedirects({ url: href, imageConfig })</code>로 교체하고 불필요해진 파라미터를 정리합니다.
+              <span class="file-tag">packages/integrations/cloudflare/src/entrypoints/image-passthrough-endpoint.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/integrations/cloudflare/src/entrypoints/image-passthrough-endpoint.ts</span><span class="stat-cell">+5 / −1</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+        <!-- ====== a3847366 ====== -->
+        <div class="commit" data-type="fix" id="c-a3847366">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/a384736667882fd82aa464f81f5d87d9fbfb2a79" target="_blank" onclick="event.stopPropagation()">a3847366</a>
+              <span class="commit-date">2026-04-30 08:02</span>
+              <span class="commit-type fix">fix</span>
+              <span class="commit-scope">assets</span>
+              <div class="commit-subject">fix: Local URLs from dev server are not allowed</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 로컬 URL 자동 허용</div>
+              dev server에서 동작하는 endpoint가 <code>fetchWithRedirects</code>로 교체된 뒤, redirect 최종 URL을 <code>isRemoteAllowed</code>로 검증하면 <code>localhost</code>나 <code>127.0.0.1</code>이 항상 거부되는 문제가 발생합니다. 이를 해결하기 위해 <code>isLocal()</code> helper를 추가해 로컬 hostname에 대해서는 allowlist 검증을 우회합니다.
+
+              <div class="flow">수정 전: isRemoteAllowed(res.url, imageConfig) → localhost? → false → return undefined<br>
+              수정 후: <span class="hl">isRemoteAllowed(res.url, imageConfig) || isLocal(res.url)</span> → localhost → 통과</div>
+              <span class="file-tag">packages/astro/src/assets/endpoint/shared.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/src/assets/endpoint/shared.ts</span><span class="stat-cell">+9 / −2</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 4 ============= -->
+    <section class="phase" id="phase-4">
+      <h2>🧪 Phase 4 — Test corrections</h2>
+      <div class="phase-meta">2026-04-30 · 1 commit · 테스트 수정</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> 신규 테스트 케이스에서 발견된 invalid / missing 항목 수정.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== 3f1c83fd ====== -->
+        <div class="commit" data-type="fix" id="c-3f1c83fd">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/3f1c83fd52350438d324cc8d2cd8f2420ab04b1c" target="_blank" onclick="event.stopPropagation()">3f1c83fd</a>
+              <span class="commit-date">2026-04-30 08:12</span>
+              <span class="commit-type fix">fix</span>
+              <span class="commit-scope">tests</span>
+              <div class="commit-subject">Fix: invalid / missing entries for remote.test.ts</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 테스트 데이터 수정</div>
+              <code>remote.test.ts</code>의 mock 데이터나 assertion이 실제 구현과 맞지 않는 부분을 수정합니다. <code>makeFetchMock</code>에 <code>url</code> 파라미터가 추가되면서 기존 테스트 호출 시그니처도 갱신이 필요했습니다.
+              <span class="file-tag">packages/astro/test/units/assets/remote.test.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/test/units/assets/remote.test.ts</span><span class="stat-cell">+176 / −9</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 5 ============= -->
+    <section class="phase" id="phase-5">
+      <h2>📝 Phase 5 — Changeset polish</h2>
+      <div class="phase-meta">2026-05-01 · 1 commit · 문서 정리</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> changeset 내용을 최종 사용자 관점에서 다시 다듬습니다.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== 1065aafa ====== -->
+        <div class="commit" data-type="chore" id="c-1065aafa">
+          <details class="commit-card">
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/1065aafaa974945e238ce688ae1291ea032b3e7c" target="_blank" onclick="event.stopPropagation()">1065aafa</a>
+              <span class="commit-date">2026-05-01 12:50</span>
+              <span class="commit-type chore">chore</span>
+              <span class="commit-scope">changeset</span>
+              <div class="commit-subject">chore: Update changeset</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 배포 문서 정리</div>
+              changeset 파일의 minor 버전 bump 항목과 설명 문구를 최종 검토 후 조정합니다. <code>@astrojs/cloudflare</code>와 <code>astro</code> 패키지 모두 minor 변경으로 분류됩니다.
+              <span class="file-tag">.changeset/khaki-keys-guess.md</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">.changeset/khaki-keys-guess.md</span><span class="stat-cell">minor bump</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 6 ============= -->
+    <section class="phase" id="phase-6">
+      <h2>♻️ Phase 6 — Refactor — shared utility</h2>
+      <div class="phase-meta">2026-05-01 · 2 commits · 구조 개선</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> Cloudflare adapter에 <code>fetchWithRedirects</code> 복사본이 별도로 존재하던 문제를 해결. astro core의 공유 util로 이동하고 불필요한 ternary를 정리합니다.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== 74644001 ====== -->
+        <div class="commit" data-type="fix" id="c-74644001">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/74644001e03f55678b0f8c9f63e5e5975bde1b39" target="_blank" onclick="event.stopPropagation()">74644001</a>
+              <span class="commit-date">2026-05-01 13:08</span>
+              <span class="commit-type fix">fix</span>
+              <span class="commit-scope">cloudflare</span>
+              <div class="commit-subject">fix: Duplicate fetch function in cloudflare adapter, move fetchWithRedirects to shared asset utils</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 중복 제거 + 공유 경로 확정</div>
+              Cloudflare adapter에 <code>fetchWithRedirects</code>의 로컬 복사본이 생겨 있었습니다. 이를 제거하고 <code>astro/assets</code>와 <code>astro/assets/utils</code>의 공개 export로 노출해 adapter가 <code>import { fetchWithRedirects } from 'astro/assets'</code>로 참조하게 합니다.
+
+              <div class="flow">Before: cloudflare/utils/fetchWithRedirects.ts (복사본)<br>
+              After: <span class="hl">packages/astro/src/assets/utils/redirectValidation.ts</span> (단일 원본)<br>
+              &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;re-exported via assets/index.ts + assets/utils/index.ts</div>
+              <span class="file-tag">packages/astro/src/assets/index.ts</span>
+              <span class="file-tag">packages/astro/src/assets/utils/index.ts</span>
+            </div>
+            <details class="files">
+              <summary>3 files changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/src/assets/index.ts</span><span class="stat-cell">+1 / −0</span></div>
+                <div class="file-row"><span class="path">packages/astro/src/assets/utils/index.ts</span><span class="stat-cell">+1 / −0</span></div>
+                <div class="file-row"><span class="path">packages/integrations/cloudflare/src/utils/image-binding-transform.ts</span><span class="stat-cell">import 변경</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+        <!-- ====== 1bf21016 ====== -->
+        <div class="commit" data-type="chore" id="c-1bf21016">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/1bf2101691ef512190222bac5f958a4e4b5e2cf7" target="_blank" onclick="event.stopPropagation()">1bf21016</a>
+              <span class="commit-date">2026-05-04 16:12</span>
+              <span class="commit-type chore">chore</span>
+              <span class="commit-scope">assets</span>
+              <div class="commit-subject">chore: Clean up unnecessary ternary op, provide image config in assets/build/generate.ts</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 코드 정리</div>
+              <code>generate.ts</code>에서 <code>loadRemoteImage</code> 호출 시 <code>imageConfig</code>를 전달하지 않던 부분을 수정합니다(<code>env.imageConfig</code>를 세 번째 인자로 추가). 그리고 초기 구현에서 남은 불필요한 ternary 표현식을 정리합니다.
+              <span class="file-tag">packages/astro/src/assets/build/generate.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/src/assets/build/generate.ts</span><span class="stat-cell">+1 / −1</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 7 ============= -->
+    <section class="phase" id="phase-7">
+      <h2>✨ Phase 7 — Final polish</h2>
+      <div class="phase-meta">2026-05-05 · 2 commits · 마무리 수정</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> main 브랜치 merge 이후 충돌 해소 과정에서 생긴 파일 업데이트.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== 2ac3764e ====== -->
+        <div class="commit" data-type="docs" id="c-2ac3764e">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/2ac3764ef7a5616fe5affaafba9e834f4e2babc9" target="_blank" onclick="event.stopPropagation()">2ac3764e</a>
+              <span class="commit-date">2026-05-01 13:08</span>
+              <span class="commit-type docs">docs</span>
+              <span class="commit-scope">assets</span>
+              <div class="commit-subject">Update redirectValidation.ts</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 문서 및 주석 보완</div>
+              <code>redirectValidation.ts</code>의 JSDoc, 인라인 주석, 타입 내보내기를 최종 검토 후 업데이트합니다. <code>FetchRedirectOptions</code> 타입과 <code>fetchWithRedirects</code> 함수의 문서를 사용자가 읽기 좋게 정돈합니다.
+              <span class="file-tag">packages/astro/src/assets/utils/redirectValidation.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/src/assets/utils/redirectValidation.ts</span><span class="stat-cell">주석 갱신</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+        <!-- ====== abf910ce ====== -->
+        <div class="commit" data-type="docs" id="c-abf910ce">
+          <details class="commit-card" open>
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/abf910ce520276e08bf45d0b7950dc1d11996bcb" target="_blank" onclick="event.stopPropagation()">abf910ce</a>
+              <span class="commit-date">2026-05-05 05:31</span>
+              <span class="commit-type docs">docs</span>
+              <span class="commit-scope">assets</span>
+              <div class="commit-subject">Update generate.ts</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · merge 후 파일 정합성 유지</div>
+              main merge 이후 <code>generate.ts</code>에서 충돌 또는 누락된 부분을 다시 적용합니다. <code>loadRemoteImage</code>에 <code>imageConfig</code>를 전달하는 한 줄이 최종 확인됩니다.
+              <span class="file-tag">packages/astro/src/assets/build/generate.ts</span>
+            </div>
+            <details class="files">
+              <summary>1 file changed</summary>
+              <div class="file-list">
+                <div class="file-row"><span class="path">packages/astro/src/assets/build/generate.ts</span><span class="stat-cell">+1 / −1</span></div>
+              </div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ============= Phase 8 ============= -->
+    <section class="phase" id="phase-8">
+      <h2>🔀 Phase 8 — Merge sync</h2>
+      <div class="phase-meta">2026-05-05 ~ 05-06 · 2 commits · main 동기화</div>
+      <div class="phase-summary">
+        <strong>의도:</strong> <code>main</code> 브랜치의 변경 사항을 <code>feat/image-redirects</code>로 두 차례 merge해 PR 최종 기반을 최신 상태로 유지.
+      </div>
+      <div class="timeline">
+
+        <!-- ====== a1338bc2 ====== -->
+        <div class="commit" data-type="merge" id="c-a1338bc2">
+          <details class="commit-card">
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/a1338bc25e01e3add9554b2ba1e73189f0345a30" target="_blank" onclick="event.stopPropagation()">a1338bc2</a>
+              <span class="commit-date">2026-05-05 04:45</span>
+              <span class="commit-type merge">merge</span>
+              <span class="commit-scope">main</span>
+              <div class="commit-subject">Merge branch 'main' into feat/image-redirects</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 브랜치 동기화</div>
+              <code>main</code>의 최신 커밋을 feature 브랜치로 merge. 충돌 없이 fast-forward 또는 merge commit으로 처리됨.
+            </div>
+            <details class="files">
+              <summary>0 files changed (merge commit)</summary>
+              <div class="file-list"><div class="file-row"><span class="path" style="color:var(--muted);">— merge commit, no direct file changes —</span><span class="stat-cell"></span></div></div>
+            </details>
+          </details>
+        </div>
+
+        <!-- ====== 4b05c99a ====== -->
+        <div class="commit" data-type="merge" id="c-4b05c99a">
+          <details class="commit-card">
+            <summary>
+              <a class="commit-sha" href="https://github.com/withastro/astro/pull/16519/commits/4b05c99a1fd5179e4d431212f511c487f69ac4bd" target="_blank" onclick="event.stopPropagation()">4b05c99a</a>
+              <span class="commit-date">2026-05-06 07:56</span>
+              <span class="commit-type merge">merge</span>
+              <span class="commit-scope">main</span>
+              <div class="commit-subject">Merge branch 'main' into feat/image-redirects</div>
+            </summary>
+            <div class="change-summary">
+              <div class="label">변경의 본질 · 최종 브랜치 동기화</div>
+              PR merge 직전 <code>main</code>의 최신 상태를 한 번 더 반영해 conflict 없이 squash merge 또는 rebase가 가능하도록 준비합니다.
+            </div>
+            <details class="files">
+              <summary>0 files changed (merge commit)</summary>
+              <div class="file-list"><div class="file-row"><span class="path" style="color:var(--muted);">— merge commit, no direct file changes —</span><span class="stat-cell"></span></div></div>
+            </details>
+          </details>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/prism.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-typescript.min.js"></script>
+</body>
+</html>
